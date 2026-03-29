@@ -1,0 +1,116 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "./generated/client"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id            String          @id @default(cuid())
+  rollNumber    String          @unique
+  name          String?
+  role          String          @default("STUDENT") // STUDENT, ADMIN, DEPT_ADMIN
+  createdAt     DateTime        @default(now())
+  tickets       Ticket[]        @relation("StudentTickets")
+  histories     TicketHistory[] @relation("UserActions")
+  notifications Notification[]  @relation("UserNotifications")
+  auditLogs     AuditLog[]      @relation("UserAuditLogs")
+}
+
+model Department {
+  id       String    @id @default(cuid())
+  name     String
+  slug     String    @unique
+  tickets  Ticket[]  @relation("DepartmentTickets")
+  slaRules SLARule[] @relation("DepartmentSLAs")
+}
+
+model Ticket {
+  id          String    @id @default(cuid())
+  title       String
+  description String
+  isSOS       Boolean   @default(false)
+  status      String    @default("PENDING") // PENDING, ASSIGNED, ESCALATED, SOLVED
+  priority    String    @default("MEDIUM") // LOW, MEDIUM, HIGH, CRITICAL
+  studentId   String
+  deptId      String
+  assignedAt  DateTime?
+  deadline    DateTime?
+  slaHours    Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  macAddress  String?
+  photoUrl    String?
+  location    String?
+
+  department Department @relation("DepartmentTickets", fields: [deptId], references: [id])
+  student    User       @relation("StudentTickets", fields: [studentId], references: [id])
+
+  escalations Escalation[]    @relation("TicketEscalations")
+  histories   TicketHistory[] @relation("TicketHistoryEntries")
+  auditLogs   AuditLog[]      @relation("TicketAuditEntries")
+
+  @@index([status])
+  @@index([priority])
+  @@index([deadline])
+  @@index([deptId])
+}
+
+model SLARule {
+  id         String     @id @default(cuid())
+  deptId     String
+  priority   String // LOW, MEDIUM, HIGH, CRITICAL
+  slaHours   Int
+  warnAt     Float      @default(0.8) // 0.8 = 80% of SLA time
+  department Department @relation("DepartmentSLAs", fields: [deptId], references: [id])
+
+  @@unique([deptId, priority])
+}
+
+model Escalation {
+  id          String   @id @default(cuid())
+  ticketId    String
+  reason      String
+  oldPriority String
+  newPriority String
+  createdAt   DateTime @default(now())
+
+  ticket Ticket @relation("TicketEscalations", fields: [ticketId], references: [id])
+}
+
+model TicketHistory {
+  id          String   @id @default(cuid())
+  ticketId    String
+  action      String
+  oldValue    String?
+  newValue    String?
+  performedBy String?
+  createdAt   DateTime @default(now())
+
+  ticket Ticket @relation("TicketHistoryEntries", fields: [ticketId], references: [id])
+  actor  User?  @relation("UserActions", fields: [performedBy], references: [id])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation("UserNotifications", fields: [userId], references: [id])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  ticketId    String?
+  action      String
+  performedBy String?
+  details     String?
+  createdAt   DateTime @default(now())
+
+  ticket Ticket? @relation("TicketAuditEntries", fields: [ticketId], references: [id])
+  actor  User?   @relation("UserAuditLogs", fields: [performedBy], references: [id])
+}
